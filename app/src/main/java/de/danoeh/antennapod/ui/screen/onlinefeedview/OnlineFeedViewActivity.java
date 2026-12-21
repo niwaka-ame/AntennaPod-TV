@@ -51,6 +51,7 @@ import de.danoeh.antennapod.ui.common.ThemeUtils;
 import de.danoeh.antennapod.ui.preferences.screen.synchronization.AuthenticationDialog;
 import de.danoeh.antennapod.ui.screen.download.DownloadErrorLabel;
 import de.danoeh.antennapod.ui.screen.feed.FeedItemlistFragment;
+import de.danoeh.antennapod.ui.screen.tv.TvFeedActivity;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.core.Observable;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -361,6 +362,10 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
     }
 
     private void showFeedFragment(long id) {
+        if (getIntent().getBooleanExtra(TvFeedActivity.EXTRA_TV_PREVIEW, false)) {
+            openFeed(id);
+            return;
+        }
         if (isFeedFoundBySearch) {
             Toast.makeText(this, R.string.no_feed_url_podcast_found_by_search, Toast.LENGTH_LONG).show();
         }
@@ -374,6 +379,11 @@ public class OnlineFeedViewActivity extends AppCompatActivity {
     }
 
     private void openFeed(long feedId) {
+        if (getIntent().getBooleanExtra(TvFeedActivity.EXTRA_TV_PREVIEW, false)) {
+            TvFeedActivity.open(this, feedId);
+            finish();
+            return;
+        }
         // feed.getId() is always 0, we have to retrieve the id from the feed list from the database
         MainActivityStarter mainActivityStarter = new MainActivityStarter(this);
         mainActivityStarter.withOpenFeed(feedId);

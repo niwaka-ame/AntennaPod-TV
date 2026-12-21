@@ -1,0 +1,63 @@
+<resources>
+    <style name="TvScreen">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">#08182D</item>
+        <item name="android:paddingLeft">44dp</item>
+        <item name="android:paddingRight">44dp</item>
+        <item name="android:paddingTop">26dp</item>
+        <item name="android:paddingBottom">26dp</item>
+    </style>
+
+    <style name="TvText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">#F7FAFF</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="TvText.Title">
+        <item name="android:textSize">27sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <style name="TvText.Detail">
+        <item name="android:textColor">#ABCCE6</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="TvButton">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:minWidth">52dp</item>
+        <item name="android:paddingLeft">14dp</item>
+        <item name="android:paddingRight">14dp</item>
+        <item name="android:layout_marginStart">10dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/tv_focus</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:tint">#FFFFFF</item>
+    </style>
+
+    <style name="TvButton.Transport">
+        <item name="android:layout_width">80dp</item>
+        <item name="android:layout_height">84dp</item>
+        <item name="android:scaleType">centerInside</item>
+    </style>
+
+    <style name="TvList">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:listSelector">@drawable/tv_selection</item>
+        <item name="android:drawSelectorOnTop">true</item>
+        <item name="android:scrollbars">none</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

@@ -27,7 +27,12 @@
         android:name="android.hardware.touchscreen"
         android:required="false"/>
 
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false"/>
+
     <application
+        android:banner="@drawable/tv_banner"
         android:name="de.danoeh.antennapod.PodcastApp"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
@@ -89,10 +94,32 @@
                 <category android:name="android.intent.category.APP_MUSIC" />
             </intent-filter>
 
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <activity
+            android:name=".ui.screen.tv.TvLibraryActivity"
+            android:theme="@style/Theme.AntennaPod.Dark.NoTitle"
+            android:windowSoftInputMode="stateAlwaysHidden|adjustResize"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.screen.tv.TvFeedActivity"
+            android:theme="@style/Theme.AntennaPod.Dark.NoTitle"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.screen.tv.TvPlayerActivity"
+            android:theme="@style/Theme.AntennaPod.Dark.NoTitle"
+            android:exported="false" />
 
         <activity
             android:name=".activity.MainActivity"

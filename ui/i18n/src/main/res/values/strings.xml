@@ -1065,4 +1065,11 @@
     <string name="wearos_play_on_phone" tools:ignore="UnusedResources">Play on phone</string>
     <string name="wearos_browse_phone" tools:ignore="UnusedResources">Browse phone</string>
     <string name="wearos_open_on_phone" tools:ignore="UnusedResources">Open on phone</string>
+    <string name="tv_now_playing">Now playing</string>
+    <string name="tv_search_hint">Podcast name or RSS address</string>
+    <string name="tv_empty">Choose Add podcast to find a show or enter its RSS address.</string>
+    <string name="tv_search_error">Could not find podcasts. Check your connection and try again.</string>
+    <string name="tv_play_error">Could not play this episode. Check your connection and try again.</string>
+    <string name="tv_seek_seconds">%1$ds</string>
+    <string name="tv_subscribed">Subscribed to %1$s</string>
 </resources>
