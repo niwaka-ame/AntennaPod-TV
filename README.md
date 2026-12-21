@@ -4,13 +4,23 @@ This unofficial fork adds a TV interface to [AntennaPod 3.13.0](https://github.c
 
 ## Try it on a TV
 
-The test build uses the free flavour and the application ID `de.danoeh.antennapod.debug`. It can coexist with the official release and starts with a separate library. A debug build signed by a different key cannot update it in place. Export your data before switching builds. The app is not published on Google Play.
+The TV 2 debug APK uses the free flavour and the application ID `de.danoeh.antennapod.tv.debug`. It installs alongside the first TV build and the official release. Look for **AntennaPod TV** with a gold star at the top right of the tile. Each installation has its own library.
 
-1. Sideload the APK on an Android TV or Google TV device running Android 6 or later. With an authorised ADB connection, run `adb install -r AntennaPod-TV-3.13.0-debug.apk`.
-2. Open the AntennaPod tile in Apps. Select **Add podcast** and type a show name or a full RSS address. Submit with the keyboard search action or move down to **Search** and press OK.
+To bring over an existing library, open **Settings → Backup & restore → Database export** in your old installation. In the new installation, use **Database import** in the same menu and select the exported file. Import replaces the destination database, so do this before adding new subscriptions or saving episodes. Keep the original app until you have verified the transfer. Downloaded media files are separate from the database. Debug APKs need the same signing key to update in place.
+
+1. Sideload the APK on an Android TV or Google TV device running Android 6 or later. With an authorised ADB connection, run `adb install -r AntennaPod-TV-3.13.0-tv2-debug.apk`.
+2. Open the AntennaPod TV tile in Apps. Select **Add podcast** and type a show name or a full RSS address. Submit with the keyboard search action or move down to **Search** and press OK.
 3. Open a result and press OK on **Subscribe**. Move right to browse episodes or left to return to **Subscribe** while previewing a show.
 4. Press OK on an episode to play it. On the audio player, use Left and Right to select rewind, play/pause or fast-forward, then press OK. The skip intervals follow your playback preferences.
 5. Press Back to browse while listening. **Now playing** reopens the player. Back from a search result returns to search, then Back returns to subscriptions.
+
+### Speed and favorites
+
+- **Audio** — from Play/Pause press Down to reach Speed, then OK to open the list. Choose 1×, 1.25×, 1.5×, 1.75× or 2× with Up or Down and press OK. Back cancels. The rate applies immediately and becomes the default for other episodes. Per-podcast speed settings still take precedence when opening an episode.
+- **Video** — press Up to reach Speed. Press Down to return to the video controls.
+- **Save while listening** — move right from Speed and press OK on Save. Press OK again on Saved to remove the star.
+- **Save without playing** — highlight an episode and press Right. A gold star marks a saved episode. Press Right again to remove it.
+- **Browse** — select Favorites on the subscriptions screen. Episodes from all shows appear together, newest publication first. Press OK to play one. Saving an episode leaves the queue unchanged and does not download the media.
 
 Settings, including sync and import/export, still use the upstream interface. Some advanced screens may require a keyboard or pointer. A phone and TV do not share data automatically. The debug build is intended for testing.
 
@@ -21,7 +31,7 @@ Use JDK 21, Android SDK Platform 36 and Build Tools 36.0.0. From the repository 
 ```sh
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/free/debug/app-free-debug.apk
-adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p de.danoeh.antennapod.debug
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p de.danoeh.antennapod.tv.debug
 ```
 
 The last command can also be used on a landscape emulator to open the TV interface. The TV navigation tests use an embedded HTTP server and clear the debug app’s library and preferences. Run them only on a disposable emulator.

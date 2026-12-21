@@ -67,6 +67,7 @@ public class TvLibraryActivity extends TvBrowseActivity {
         }
 
         setupHeader(binding.nowPlaying, binding.refresh);
+        binding.favorites.setOnClickListener(v -> TvFeedActivity.openFavorites(this));
         binding.addPodcast.setOnClickListener(v ->
                 startActivity(new Intent(this, TvLibraryActivity.class).putExtra(SEARCH, true)));
         binding.refresh.setOnClickListener(v -> FeedUpdateManager.getInstance().runOnceOrAsk(this));

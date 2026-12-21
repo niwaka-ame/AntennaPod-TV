@@ -36,6 +36,15 @@
             android:nextFocusRight="@id/episodes"
             android:text="@string/subscribe_label"
             android:visibility="gone"/>
+        <TextView
+            android:id="@+id/favoriteHint"
+            style="@style/TvText.Detail"
+            android:layout_marginTop="16dp"
+            android:gravity="center"
+            android:maxLines="2"
+            android:text="@string/tv_save_hint"
+            android:textColor="#93E5FF"
+            android:visibility="invisible"/>
     </LinearLayout>
     <LinearLayout
         android:layout_width="0dp"
@@ -48,6 +57,7 @@
             android:layout_marginBottom="12dp"
             android:gravity="center_vertical">
             <TextView
+                android:id="@+id/heading"
                 style="@style/TvText.Title"
                 android:layout_width="0dp"
                 android:layout_weight="1"

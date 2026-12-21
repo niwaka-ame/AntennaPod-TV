@@ -34,15 +34,23 @@ import java.util.List;
 public class TvFeedActivity extends TvBrowseActivity {
     public static final String EXTRA_TV_PREVIEW = "tv_preview";
     private static final String FEED_ID = "feed_id";
+    private static final String FAVORITES = "favorites";
     private static final int PAGE_SIZE = 100;
     private int limit = PAGE_SIZE;
     private TvFeedBinding binding;
+    private boolean favorites;
     private Feed feed;
+    private List<FeedItem> episodes;
+    private Disposable favoriteUpdate;
     private final EpisodeAdapter adapter = new EpisodeAdapter();
     private Disposable subscription;
 
     public static void open(Context context, long id) {
         context.startActivity(new Intent(context, TvFeedActivity.class).putExtra(FEED_ID, id));
+    }
+
+    static void openFavorites(Context context) {
+        context.startActivity(new Intent(context, TvFeedActivity.class).putExtra(FAVORITES, true));
     }
 
     @Override
@@ -51,12 +59,31 @@ public class TvFeedActivity extends TvBrowseActivity {
         binding = TvFeedBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         setupHeader(binding.nowPlaying, binding.refresh);
+        favorites = getIntent().getBooleanExtra(FAVORITES, false);
+        if (favorites) {
+            binding.heading.setText(R.string.favorite_episodes_label);
+            binding.empty.setText(R.string.tv_favorites_empty);
+        }
         binding.episodes.setAdapter(adapter);
+        binding.episodes.setOnFocusChangeListener((view, focused) ->
+                binding.favoriteHint.setVisibility(focused ? View.VISIBLE : View.INVISIBLE));
+        binding.episodes.setOnKeyListener((view, code, key) -> {
+            if (code != KeyEvent.KEYCODE_DPAD_RIGHT) {
+                return false;
+            }
+            int position = binding.episodes.getSelectedItemPosition();
+            if (key.getAction() == KeyEvent.ACTION_DOWN && key.getRepeatCount() == 0
+                    && position >= 0 && position < adapter.getCount()) {
+                toggleFavorite(adapter.getItem(position));
+            }
+            return true;
+        });
         binding.episodes.setOnItemClickListener((parent, row, position, id) ->
                 TvPlayerActivity.play(this, adapter.getItem(position).getMedia().getId()));
         binding.episodes.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                showSelection(position);
                 if (adapter.getCount() == limit && position >= limit - 8) {
                     limit += PAGE_SIZE;
                     reload();
@@ -89,6 +116,12 @@ public class TvFeedActivity extends TvBrowseActivity {
     protected void reload() {
         long id = getIntent().getLongExtra(FEED_ID, -1);
         int count = limit;
+        if (favorites) {
+            request.set(Single.fromCallable(() -> TvFavorites.load(count))
+                    .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                    .subscribe(items -> showEpisodes(null, items), this::onLoadError));
+            return;
+        }
         request.set(Single.fromCallable(() -> {
             Feed result = DBReader.getFeed(id, false, 0, 0);
             if (result != null) {
@@ -97,31 +130,77 @@ public class TvFeedActivity extends TvBrowseActivity {
             }
             return result;
         }).subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
-                .subscribe(this::showFeed, error -> {
-                    binding.loading.setVisibility(View.GONE);
-                    Toast.makeText(this, R.string.error_label, Toast.LENGTH_LONG).show();
-                    binding.refresh.requestFocus();
-                }));
+                .subscribe(result -> showEpisodes(result, result.getItems()), this::onLoadError));
     }
 
-    private void showFeed(Feed result) {
-        boolean initial = feed == null;
+    private void onLoadError(Throwable error) {
+        binding.loading.setVisibility(View.GONE);
+        Toast.makeText(this, R.string.error_label, Toast.LENGTH_LONG).show();
+        binding.refresh.requestFocus();
+    }
+
+    private void showEpisodes(Feed result, List<FeedItem> items) {
+        boolean initial = episodes == null;
         boolean wasOnSubscribe = binding.subscribe.hasFocus();
         feed = result;
+        episodes = items;
         binding.loading.setVisibility(View.GONE);
-        binding.title.setText(feed.getTitle());
-        binding.author.setText(feed.getAuthor());
-        Glide.with(this).load(feed.getImageUrl()).placeholder(R.mipmap.ic_launcher).into(binding.cover);
-        boolean preview = feed.getState() != Feed.STATE_SUBSCRIBED;
+        if (feed != null) {
+            showPodcast(feed);
+        } else if (episodes.isEmpty()) {
+            Glide.with(this).clear(binding.cover);
+            binding.cover.setImageResource(R.mipmap.ic_launcher);
+            binding.title.setText(R.string.no_fav_episodes_head_label);
+            binding.author.setText(null);
+        }
+        boolean preview = feed != null && feed.getState() != Feed.STATE_SUBSCRIBED;
         binding.subscribe.setVisibility(preview ? View.VISIBLE : View.GONE);
         adapter.notifyDataSetChanged();
         binding.empty.setVisibility(adapter.isEmpty() ? View.VISIBLE : View.GONE);
         binding.episodes.setVisibility(adapter.isEmpty() ? View.GONE : View.VISIBLE);
         if (initial && preview) {
             binding.subscribe.requestFocus();
-        } else if (initial || (wasOnSubscribe && !preview)) {
+        } else if (initial || (wasOnSubscribe && !preview) || (favorites && adapter.isEmpty())) {
             focusEpisodes();
         }
+        if (!adapter.isEmpty()) {
+            showSelection(Math.min(adapter.getCount() - 1, Math.max(0, binding.episodes.getSelectedItemPosition())));
+        }
+    }
+
+    private void showPodcast(Feed podcast) {
+        binding.title.setText(podcast.getTitle());
+        binding.author.setText(podcast.getAuthor());
+        Glide.with(this).load(podcast.getImageUrl()).placeholder(R.mipmap.ic_launcher).into(binding.cover);
+    }
+
+    private void showSelection(int position) {
+        if (position < 0 || position >= adapter.getCount()) {
+            return;
+        }
+        FeedItem item = adapter.getItem(position);
+        binding.favoriteHint.setText(item.isTagged(FeedItem.TAG_FAVORITE)
+                ? R.string.tv_remove_hint : R.string.tv_save_hint);
+        if (favorites) {
+            showPodcast(item.getFeed());
+        }
+    }
+
+    private void toggleFavorite(FeedItem item) {
+        if (favoriteUpdate != null && !favoriteUpdate.isDisposed()) {
+            return;
+        }
+        favoriteUpdate = TvFavorites.toggle(item).subscribe(() -> {
+            if (favorites) {
+                reload();
+            } else {
+                adapter.notifyDataSetChanged();
+                showSelection(binding.episodes.getSelectedItemPosition());
+            }
+        }, error -> {
+            Toast.makeText(this, R.string.tv_favorite_error, Toast.LENGTH_SHORT).show();
+            reload();
+        });
     }
 
     private void focusEpisodes() {
@@ -151,6 +230,9 @@ public class TvFeedActivity extends TvBrowseActivity {
 
     @Override
     protected void onDestroy() {
+        if (favoriteUpdate != null) {
+            favoriteUpdate.dispose();
+        }
         if (subscription != null) {
             subscription.dispose();
         }
@@ -160,12 +242,12 @@ public class TvFeedActivity extends TvBrowseActivity {
     private class EpisodeAdapter extends BaseAdapter {
         @Override
         public int getCount() {
-            return feed == null ? 0 : feed.getItems().size();
+            return episodes == null ? 0 : episodes.size();
         }
 
         @Override
         public FeedItem getItem(int position) {
-            return feed.getItems().get(position);
+            return episodes.get(position);
         }
 
         @Override
@@ -185,7 +267,11 @@ public class TvFeedActivity extends TvBrowseActivity {
             FeedItem item = getItem(position);
             FeedMedia media = item.getMedia();
             episode.title.setText(item.getTitle());
+            episode.star.setVisibility(item.isTagged(FeedItem.TAG_FAVORITE) ? View.VISIBLE : View.GONE);
             List<String> details = new ArrayList<>();
+            if (favorites) {
+                details.add(item.getFeed().getTitle());
+            }
             if (item.getPubDate() != null) {
                 details.add(DateFormatter.formatAbbrev(TvFeedActivity.this, item.getPubDate()));
             }

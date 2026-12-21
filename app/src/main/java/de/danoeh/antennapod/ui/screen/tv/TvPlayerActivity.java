@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
@@ -16,25 +17,40 @@ import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.session.MediaController;
 import androidx.media3.session.SessionToken;
+import androidx.media3.ui.PlayerView;
 import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.common.util.concurrent.ListenableFuture;
 import de.danoeh.antennapod.R;
+import de.danoeh.antennapod.databinding.TvPlayerActionsBinding;
 import de.danoeh.antennapod.databinding.TvPlayerBinding;
 import de.danoeh.antennapod.event.StreamingConfirmationEvent;
+import de.danoeh.antennapod.model.feed.FeedItem;
+import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.playback.base.MediaItemAdapter;
 import de.danoeh.antennapod.playback.service.Media3PlaybackService;
+import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.common.Converter;
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Maybe;
+import io.reactivex.rxjava3.disposables.SerialDisposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
+import java.text.DecimalFormat;
 import java.util.concurrent.ExecutionException;
 
 public class TvPlayerActivity extends AppCompatActivity implements Player.Listener {
     private static final String MEDIA_ID = "media_id";
+    private static final float[] SPEEDS = {1f, 1.25f, 1.5f, 1.75f, 2f};
+    private int videoTimeout;
+    private final DecimalFormat speedFormat = new DecimalFormat("0.##");
+    private final SerialDisposable favoriteRequest = new SerialDisposable();
+    private FeedItem episode;
     private TvPlayerBinding binding;
     private ListenableFuture<MediaController> connection;
     private MediaController controller;
@@ -50,6 +66,13 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
         binding = TvPlayerBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         binding.playPause.requestFocus();
+        binding.playPause.setNextFocusDownId(R.id.speed);
+        binding.audioActions.speed.setNextFocusUpId(R.id.playPause);
+        setupActions(binding.audioActions);
+        setupActions(binding.videoActions);
+        videoTimeout = binding.video.getControllerShowTimeoutMs();
+        binding.video.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility ->
+                binding.videoActions.getRoot().setVisibility(binding.video.isShown() ? visibility : View.GONE));
         binding.rewind.setText(getString(R.string.tv_seek_seconds, UserPreferences.getRewindSecs()));
         binding.forward.setText(getString(R.string.tv_seek_seconds, UserPreferences.getFastForwardSecs()));
         binding.rewind.setOnClickListener(v -> {
@@ -72,6 +95,101 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
                 startPlayback();
             }
         });
+    }
+
+    private void setupActions(TvPlayerActionsBinding actions) {
+        actions.speed.setOnClickListener(v -> chooseSpeed());
+        actions.favorite.setOnClickListener(v -> toggleFavorite());
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (binding.video.isShown() && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && binding.video.hasFocus()) {
+                binding.video.setControllerShowTimeoutMs(0);
+                binding.video.showController();
+                binding.videoActions.getRoot().setVisibility(View.VISIBLE);
+                binding.videoActions.speed.requestFocus();
+                return true;
+            }
+            if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && binding.videoActions.getRoot().hasFocus()) {
+                binding.video.setControllerShowTimeoutMs(videoTimeout);
+                binding.video.requestFocus();
+                binding.video.showController();
+                return true;
+            }
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    private String speedLabel(float speed) {
+        return getString(R.string.tv_rate, speedFormat.format(speed));
+    }
+
+    private void chooseSpeed() {
+        if (controller == null || !controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+            return;
+        }
+        float current = controller.getPlaybackParameters().speed;
+        int selected = -1;
+        String[] labels = new String[SPEEDS.length];
+        for (int i = 0; i < SPEEDS.length; i++) {
+            labels[i] = speedLabel(SPEEDS[i]);
+            if (SPEEDS[i] == current) {
+                selected = i;
+            }
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.playback_speed)
+                .setSingleChoiceItems(labels, selected, (dialog, index) -> {
+                    if (controller != null && controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
+                        UserPreferences.setPlaybackSpeed(SPEEDS[index]);
+                        controller.setPlaybackSpeed(SPEEDS[index]);
+                    }
+                    dialog.dismiss();
+                }).show();
+    }
+
+    private void loadEpisode() {
+        favoriteRequest.set(null);
+        episode = null;
+        updateFavorite();
+        MediaItem current = controller.getCurrentMediaItem();
+        if (current == null || MediaItemAdapter.MEDIA_ID_CONFIRM_STREAMING.equals(current.mediaId)) {
+            return;
+        }
+        favoriteRequest.set(Maybe.fromCallable(() -> DBReader.getFeedMedia(Long.parseLong(current.mediaId)))
+                .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
+                .map(FeedMedia::getItem).subscribe(item -> {
+                    episode = item;
+                    updateFavorite();
+                }, error -> Toast.makeText(this, R.string.tv_favorite_error, Toast.LENGTH_SHORT).show()));
+    }
+
+    private void toggleFavorite() {
+        if (episode == null) {
+            return;
+        }
+        favoriteRequest.set(TvFavorites.toggle(episode).subscribe(this::updateFavorite, error -> {
+            Toast.makeText(this, R.string.tv_favorite_error, Toast.LENGTH_SHORT).show();
+            loadEpisode();
+        }));
+    }
+
+    private void updateFavorite() {
+        boolean saved = episode != null && episode.isTagged(FeedItem.TAG_FAVORITE);
+        showFavorite(binding.audioActions, saved);
+        showFavorite(binding.videoActions, saved);
+    }
+
+    private void showFavorite(TvPlayerActionsBinding actions, boolean saved) {
+        actions.favorite.setEnabled(episode != null);
+        actions.favorite.setAlpha(episode == null ? 0.55f : 1f);
+        actions.favorite.setText(saved ? R.string.tv_saved : R.string.tv_save);
+        actions.favorite.setContentDescription(getString(saved
+                ? R.string.remove_from_favorite_label : R.string.add_to_favorite_label));
+        actions.favorite.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                saved ? R.drawable.ic_star : R.drawable.ic_star_border, 0, 0, 0);
     }
 
     @Override
@@ -113,6 +231,7 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
             startPlayback();
         }
         updateMetadata();
+        loadEpisode();
         updateControls();
     }
 
@@ -136,6 +255,9 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
         if (controller == null) {
             return;
         }
+        if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+            loadEpisode();
+        }
         if (events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)
                 || events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
             updateMetadata();
@@ -154,6 +276,8 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
     private void updateControls() {
         boolean video = controller.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO);
         if (video != (binding.video.getVisibility() == View.VISIBLE)) {
+            binding.videoActions.getRoot().setVisibility(View.GONE);
+            binding.video.setControllerShowTimeoutMs(videoTimeout);
             binding.audio.setVisibility(video ? View.GONE : View.VISIBLE);
             binding.video.setVisibility(video ? View.VISIBLE : View.GONE);
             (video ? binding.video : binding.playPause).requestFocus();
@@ -163,6 +287,12 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
         } else if (!video && binding.video.getPlayer() != null) {
             binding.video.setPlayer(null);
         }
+        String speed = getString(R.string.tv_speed, speedLabel(controller.getPlaybackParameters().speed));
+        binding.audioActions.speed.setText(speed);
+        binding.videoActions.speed.setText(speed);
+        boolean canChangeSpeed = controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH);
+        binding.audioActions.speed.setEnabled(canChangeSpeed);
+        binding.videoActions.speed.setEnabled(canChangeSpeed);
         binding.playPause.setImageResource(showsPause() ? R.drawable.ic_pause : R.drawable.ic_play_48dp);
         binding.playPause.setContentDescription(getString(showsPause() ? R.string.pause_label : R.string.play_label));
         updateProgress();
@@ -205,6 +335,7 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
 
     @Override
     protected void onStop() {
+        favoriteRequest.set(null);
         binding.progress.removeCallbacks(tick);
         binding.video.setPlayer(null);
         if (controller != null) {

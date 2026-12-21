@@ -1072,4 +1072,12 @@
     <string name="tv_play_error">Could not play this episode. Check your connection and try again.</string>
     <string name="tv_seek_seconds">%1$ds</string>
     <string name="tv_subscribed">Subscribed to %1$s</string>
+    <string name="tv_rate">%1$s×</string>
+    <string name="tv_speed">Speed %1$s</string>
+    <string name="tv_save">Save</string>
+    <string name="tv_saved">Saved</string>
+    <string name="tv_save_hint">Press Right to save to favorites</string>
+    <string name="tv_remove_hint">Press Right to remove from favorites</string>
+    <string name="tv_favorites_empty">Press Right on an episode or choose Save in Now playing.</string>
+    <string name="tv_favorite_error">Could not update favorites. Please try again.</string>
 </resources>

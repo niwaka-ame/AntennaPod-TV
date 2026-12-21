@@ -29,8 +29,10 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix ".debug"
-            resValue "string", "provider_authority", "de.danoeh.antennapod.debug.provider"
+            applicationIdSuffix ".tv.debug"
+            versionNameSuffix "-tv2"
+            resValue "string", "app_name", "AntennaPod TV"
+            resValue "string", "provider_authority", "de.danoeh.antennapod.tv.debug.provider"
         }
         release {
             resValue "string", "provider_authority", "de.danoeh.antennapod.provider"

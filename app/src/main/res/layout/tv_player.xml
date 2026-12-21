@@ -97,6 +97,22 @@
                     android:drawableTint="#FFFFFF"
                     android:nextFocusLeft="@id/playPause"/>
             </LinearLayout>
+            <include
+                android:id="@+id/audioActions"
+                layout="@layout/tv_player_actions"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="12dp"/>
         </LinearLayout>
     </LinearLayout>
+    <include
+        android:id="@+id/videoActions"
+        layout="@layout/tv_player_actions"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="26dp"
+        android:layout_marginEnd="44dp"
+        android:visibility="gone"/>
 </FrameLayout>

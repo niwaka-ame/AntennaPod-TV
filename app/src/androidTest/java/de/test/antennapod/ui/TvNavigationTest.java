@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.ActivityTestRule;
 import de.danoeh.antennapod.R;
+import de.danoeh.antennapod.storage.database.DBReader;
+import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
+import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.screen.tv.TvLibraryActivity;
 import de.test.antennapod.EspressoTestUtils;
 import org.junit.After;
@@ -21,9 +24,12 @@ import static androidx.test.espresso.Espresso.onView;
 import static androidx.test.espresso.action.ViewActions.pressKey;
 import static androidx.test.espresso.action.ViewActions.replaceText;
 import static androidx.test.espresso.matcher.ViewMatchers.hasFocus;
+import static androidx.test.espresso.matcher.ViewMatchers.isRoot;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
+import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static de.test.antennapod.EspressoTestUtils.waitForViewGlobally;
 import static org.hamcrest.Matchers.allOf;
+import static org.junit.Assert.assertEquals;
 
 @RunWith(AndroidJUnit4.class)
 public class TvNavigationTest {
@@ -50,14 +56,18 @@ public class TvNavigationTest {
 
     private void press(int id, int key) {
         waitForViewGlobally(allOf(withId(id), hasFocus()), TIMEOUT_MS);
-        onView(withId(id)).perform(pressKey(key));
+        onView(allOf(withId(id), hasFocus())).perform(pressKey(key));
+    }
+
+    private void loadLibrary() throws Exception {
+        fixtures.addHostedFeedData();
+        fixtures.hostedFeeds.forEach(feed -> feed.getItems().forEach(item -> item.getMedia().setId(0)));
+        fixtures.addLocalFeedData(true);
     }
 
     @Test
     public void navigateLibraryAndEpisodes() throws Exception {
-        fixtures.addHostedFeedData();
-        fixtures.hostedFeeds.forEach(feed -> feed.getItems().forEach(item -> item.getMedia().setId(0)));
-        fixtures.addLocalFeedData(true);
+        loadLibrary();
         rule.launchActivity(new Intent());
         press(R.id.grid, KeyEvent.KEYCODE_DPAD_RIGHT);
         press(R.id.grid, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -68,6 +78,48 @@ public class TvNavigationTest {
         waitForViewGlobally(allOf(withId(R.id.episodes), hasFocus()), TIMEOUT_MS);
         Espresso.pressBack();
         waitForViewGlobally(allOf(withId(R.id.grid), hasFocus()), TIMEOUT_MS);
+    }
+
+    @Test
+    public void saveAndRemoveWithoutPlaying() throws Exception {
+        loadLibrary();
+        int queueSize = DBReader.getQueueIDList().size();
+        rule.launchActivity(new Intent());
+        press(R.id.grid, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(R.id.episodes, KeyEvent.KEYCODE_DPAD_RIGHT);
+        waitForViewGlobally(withText(R.string.tv_remove_hint), TIMEOUT_MS);
+        Espresso.pressBack();
+        press(R.id.grid, KeyEvent.KEYCODE_DPAD_UP);
+        press(R.id.favorites, KeyEvent.KEYCODE_DPAD_CENTER);
+        waitForViewGlobally(withText(R.string.tv_remove_hint), TIMEOUT_MS);
+        press(R.id.episodes, KeyEvent.KEYCODE_DPAD_RIGHT);
+        waitForViewGlobally(withText(R.string.tv_favorites_empty), TIMEOUT_MS);
+        assertEquals(queueSize, DBReader.getQueueIDList().size());
+        assertEquals(PlaybackPreferences.NO_MEDIA_PLAYING, PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
+    }
+
+    @Test
+    public void changeSpeedAndSaveFromPlayer() throws Exception {
+        loadLibrary();
+        PlaybackPreferences.writeMediaPlaying(fixtures.hostedFeeds.get(0).getItems().get(0).getMedia());
+        rule.launchActivity(new Intent());
+        press(R.id.grid, KeyEvent.KEYCODE_DPAD_UP);
+        press(R.id.nowPlaying, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(R.id.playPause, KeyEvent.KEYCODE_DPAD_DOWN);
+        for (float speed : new float[] {1.25f, 1.5f, 1.75f, 2f}) {
+            press(R.id.speed, KeyEvent.KEYCODE_DPAD_CENTER);
+            waitForViewGlobally(withText(R.string.playback_speed), TIMEOUT_MS);
+            onView(isRoot()).perform(pressKey(KeyEvent.KEYCODE_DPAD_DOWN), pressKey(KeyEvent.KEYCODE_DPAD_CENTER));
+            waitForViewGlobally(allOf(withId(R.id.speed), hasFocus()), TIMEOUT_MS);
+            assertEquals(speed, UserPreferences.getPlaybackSpeed(), 0.001f);
+        }
+        press(R.id.speed, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(R.id.favorite, KeyEvent.KEYCODE_DPAD_CENTER);
+        waitForViewGlobally(allOf(withText(R.string.tv_saved), hasFocus()), TIMEOUT_MS);
+        Espresso.pressBack();
+        press(R.id.nowPlaying, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(R.id.favorites, KeyEvent.KEYCODE_DPAD_CENTER);
+        waitForViewGlobally(withText(R.string.tv_remove_hint), TIMEOUT_MS);
     }
 
     @Test

@@ -26,6 +26,14 @@
             android:text="@string/tv_now_playing"
             android:visibility="gone"/>
         <TextView
+            android:id="@+id/favorites"
+            style="@style/TvButton"
+            android:drawableStart="@drawable/ic_star"
+            android:drawablePadding="6dp"
+            android:drawableTint="#FFD472"
+            android:nextFocusDown="@id/grid"
+            android:text="@string/favorite_episodes_label"/>
+        <TextView
             android:id="@+id/addPodcast"
             style="@style/TvButton"
             android:nextFocusDown="@id/grid"
