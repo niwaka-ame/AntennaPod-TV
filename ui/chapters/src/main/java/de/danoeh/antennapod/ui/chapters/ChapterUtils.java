@@ -11,6 +11,7 @@ import androidx.annotation.NonNull;
 import de.danoeh.antennapod.model.feed.Chapter;
 import de.danoeh.antennapod.model.feed.FeedMedia;
 import de.danoeh.antennapod.net.common.AntennapodHttpClient;
+import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.parser.media.MediaFormatDetector;
 import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.parser.feed.PodcastIndexChapterParser;
@@ -238,7 +239,11 @@ public class ChapterUtils {
             Uri uri = Uri.parse(playable.getStreamUrl());
             return new CountingInputStream(new BufferedInputStream(context.getContentResolver().openInputStream(uri)));
         } else {
-            Request request = new Request.Builder().url(playable.getStreamUrl()).build();
+            Request.Builder builder = new Request.Builder().url(playable.getStreamUrl());
+            if (NetworkUtils.isStreamingOnly(context)) {
+                builder.cacheControl(new CacheControl.Builder().noStore().build());
+            }
+            Request request = builder.build();
             Response response = AntennapodHttpClient.getHttpClient().newCall(request).execute();
             if (response.body() == null) {
                 throw new IOException("Body is null");

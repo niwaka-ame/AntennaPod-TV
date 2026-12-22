@@ -10,8 +10,6 @@
     <path android:fillColor="#FFFFFF" android:pathData="M160,50a7,7 0,1 0,0.01,0Z"/>
     <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:fillColor="#00000000"
         android:pathData="M147,96L160,57L173,96M151,84Q160,86 169,84"/>
-    <path android:fillColor="#FFD472"
-        android:pathData="M286,14L291,25 303,26 294,34 296,46 286,40 276,46 278,34 269,26 281,25Z"/>
     <group android:translateX="39" android:translateY="117">
         <path android:strokeWidth="4" android:strokeColor="#FFFFFF" android:strokeLineJoin="round"
             android:fillColor="#00000000"

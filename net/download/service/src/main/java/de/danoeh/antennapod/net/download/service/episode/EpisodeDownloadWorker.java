@@ -18,6 +18,7 @@ import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import de.danoeh.antennapod.net.common.NetworkUtils;
 import de.danoeh.antennapod.net.download.service.R;
 import de.danoeh.antennapod.net.download.service.feed.remote.DefaultDownloaderFactory;
 import de.danoeh.antennapod.net.download.service.feed.remote.Downloader;
@@ -55,6 +56,9 @@ public class EpisodeDownloadWorker extends Worker {
     @Override
     @NonNull
     public Result doWork() {
+        if (NetworkUtils.isStreamingOnly(getApplicationContext())) {
+            return Result.failure();
+        }
         long mediaId = getInputData().getLong(DownloadServiceInterface.WORK_DATA_MEDIA_ID, 0);
         FeedMedia media = DBReader.getFeedMedia(mediaId);
         if (media == null) {

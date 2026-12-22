@@ -1,6 +1,8 @@
 package de.danoeh.antennapod.net.common;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -19,7 +21,16 @@ public abstract class NetworkUtils {
         NetworkUtils.context = context;
     }
 
+    public static boolean isStreamingOnly(Context context) {
+        int mode = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
+        return mode == Configuration.UI_MODE_TYPE_TELEVISION
+                || context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+    }
+
     public static boolean isAutoDownloadAllowed() {
+        if (isStreamingOnly(context)) {
+            return false;
+        }
         ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
         NetworkInfo networkInfo = cm.getActiveNetworkInfo();
         if (networkInfo == null) {

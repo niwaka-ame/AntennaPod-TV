@@ -24,6 +24,8 @@ import de.danoeh.antennapod.net.ssl.SslProviderInstaller;
 import de.danoeh.antennapod.storage.database.PodDBAdapter;
 
 import de.danoeh.antennapod.ui.notifications.NotificationUtils;
+import io.reactivex.rxjava3.schedulers.Schedulers;
+import org.apache.commons.io.FileUtils;
 import java.io.File;
 
 public class ClientConfigurator {
@@ -47,6 +49,10 @@ public class ClientConfigurator {
         PlaybackPreferences.init(context);
         SslProviderInstaller.install(context);
         NetworkUtils.init(context);
+        if (NetworkUtils.isStreamingOnly(context)) {
+            File oldCache = new File(context.getCacheDir(), "streaming");
+            Schedulers.io().scheduleDirect(() -> FileUtils.deleteQuietly(oldCache));
+        }
         DownloadServiceInterface.setImpl(new DownloadServiceInterfaceImpl());
         FeedUpdateManager.setInstance(new FeedUpdateManagerImpl());
         AutoDownloadManager.setInstance(new AutoDownloadManagerImpl());

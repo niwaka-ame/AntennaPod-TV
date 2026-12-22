@@ -45,13 +45,14 @@ public class ExoPlayerUtils {
 
     @OptIn(markerClass = UnstableApi.class)
     public static ExoPlayer buildPlayer(Context context) {
-        if (simpleCache == null) {
+        boolean streamingOnly = NetworkUtils.isStreamingOnly(context);
+        if (!streamingOnly && simpleCache == null) {
             simpleCache = new SimpleCache(new File(context.getCacheDir(), "streaming"),
                     new LeastRecentlyUsedCacheEvictor(100 * 1024 * 1024),
                     new StandaloneDatabaseProvider(context));
         }
         return new ExoPlayer.Builder(context)
-                .setLoadControl(new DefaultLoadControl.Builder()
+                .setLoadControl(streamingOnly ? new DefaultLoadControl() : new DefaultLoadControl.Builder()
                         .setBufferDurationsMs(
                                 (int) TimeUnit.HOURS.toMillis(1),
                                 (int) TimeUnit.HOURS.toMillis(3),
@@ -179,7 +180,7 @@ public class ExoPlayerUtils {
             });
             String uri = mediaItem.localConfiguration != null
                     ? mediaItem.localConfiguration.uri.toString() : "";
-            if (uri.startsWith("http")) {
+            if (simpleCache != null && uri.startsWith("http")) {
                 return new CacheDataSource.Factory()
                         .setCache(simpleCache)
                         .setUpstreamDataSourceFactory(resolvingFactory);

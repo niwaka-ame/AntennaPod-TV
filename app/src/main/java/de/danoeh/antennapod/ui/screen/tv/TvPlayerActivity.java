@@ -33,6 +33,7 @@ import de.danoeh.antennapod.storage.database.DBReader;
 import de.danoeh.antennapod.storage.preferences.PlaybackPreferences;
 import de.danoeh.antennapod.storage.preferences.UserPreferences;
 import de.danoeh.antennapod.ui.common.Converter;
+import de.danoeh.antennapod.ui.episodes.PlaybackSpeedUtils;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Maybe;
 import io.reactivex.rxjava3.disposables.SerialDisposable;
@@ -51,12 +52,13 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
     private final DecimalFormat speedFormat = new DecimalFormat("0.##");
     private final SerialDisposable favoriteRequest = new SerialDisposable();
     private FeedItem episode;
+    private long previewId = PlaybackPreferences.NO_MEDIA_PLAYING;
     private TvPlayerBinding binding;
     private ListenableFuture<MediaController> connection;
     private MediaController controller;
     private final Runnable tick = this::updateProgress;
 
-    public static void play(Context context, long mediaId) {
+    public static void open(Context context, long mediaId) {
         context.startActivity(new Intent(context, TvPlayerActivity.class).putExtra(MEDIA_ID, mediaId));
     }
 
@@ -98,6 +100,11 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
     }
 
     private void setupActions(TvPlayerActionsBinding actions) {
+        actions.info.setOnClickListener(v -> {
+            if (episode != null) {
+                TvEpisodeInfoDialog.forEpisode(episode.getMedia().getId()).show(getSupportFragmentManager(), "info");
+            }
+        });
         actions.speed.setOnClickListener(v -> chooseSpeed());
         actions.favorite.setOnClickListener(v -> toggleFavorite());
     }
@@ -126,11 +133,23 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
         return getString(R.string.tv_rate, speedFormat.format(speed));
     }
 
+    private boolean isPreview() {
+        return previewId != PlaybackPreferences.NO_MEDIA_PLAYING;
+    }
+
+    private float getSpeed() {
+        if (isPreview()) {
+            return episode == null ? UserPreferences.getPlaybackSpeed()
+                    : PlaybackSpeedUtils.getCurrentPlaybackSpeed(episode.getMedia());
+        }
+        return controller.getPlaybackParameters().speed;
+    }
+
     private void chooseSpeed() {
         if (controller == null || !controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
             return;
         }
-        float current = controller.getPlaybackParameters().speed;
+        float current = getSpeed();
         int selected = -1;
         String[] labels = new String[SPEEDS.length];
         for (int i = 0; i < SPEEDS.length; i++) {
@@ -144,7 +163,14 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
                 .setSingleChoiceItems(labels, selected, (dialog, index) -> {
                     if (controller != null && controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
                         UserPreferences.setPlaybackSpeed(SPEEDS[index]);
-                        controller.setPlaybackSpeed(SPEEDS[index]);
+                        if (!isPreview()) {
+                            controller.setPlaybackSpeed(SPEEDS[index]);
+                        } else {
+                            if (previewId == PlaybackPreferences.getCurrentlyPlayingFeedMediaId()) {
+                                PlaybackPreferences.setCurrentlyPlayingTemporaryPlaybackSpeed(SPEEDS[index]);
+                            }
+                            updateControls();
+                        }
                     }
                     dialog.dismiss();
                 }).show();
@@ -155,15 +181,30 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
         episode = null;
         updateFavorite();
         MediaItem current = controller.getCurrentMediaItem();
-        if (current == null || MediaItemAdapter.MEDIA_ID_CONFIRM_STREAMING.equals(current.mediaId)) {
+        if (!isPreview() && (current == null || MediaItemAdapter.MEDIA_ID_CONFIRM_STREAMING.equals(current.mediaId))) {
             return;
         }
-        favoriteRequest.set(Maybe.fromCallable(() -> DBReader.getFeedMedia(Long.parseLong(current.mediaId)))
+        String id = isPreview() ? Long.toString(previewId) : current.mediaId;
+        favoriteRequest.set(Maybe.fromCallable(() -> DBReader.getFeedMedia(Long.parseLong(id)))
                 .subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread())
                 .map(FeedMedia::getItem).subscribe(item -> {
                     episode = item;
                     updateFavorite();
-                }, error -> Toast.makeText(this, R.string.tv_favorite_error, Toast.LENGTH_SHORT).show()));
+                    if (isPreview()) {
+                        binding.title.setText(item.getMedia().getEpisodeTitle());
+                        binding.podcast.setText(item.getMedia().getFeedTitle());
+                        Glide.with(this).load(item.getImageLocation()).placeholder(R.mipmap.ic_launcher)
+                                .into(binding.cover);
+                        updateControls();
+                    }
+                }, error -> episodeUnavailable(), this::episodeUnavailable));
+    }
+
+    private void episodeUnavailable() {
+        Toast.makeText(this, R.string.error_label, Toast.LENGTH_SHORT).show();
+        if (isPreview()) {
+            finish();
+        }
     }
 
     private void toggleFavorite() {
@@ -183,6 +224,7 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
     }
 
     private void showFavorite(TvPlayerActionsBinding actions, boolean saved) {
+        actions.info.setEnabled(episode != null);
         actions.favorite.setEnabled(episode != null);
         actions.favorite.setAlpha(episode == null ? 0.55f : 1f);
         actions.favorite.setText(saved ? R.string.tv_saved : R.string.tv_save);
@@ -215,33 +257,36 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
     }
 
     private void connectPlayer() {
-        boolean autoplay = getIntent().hasExtra(MEDIA_ID);
         long id = getIntent().getLongExtra(MEDIA_ID, PlaybackPreferences.getCurrentlyPlayingFeedMediaId());
-        getIntent().removeExtra(MEDIA_ID);
         MediaItem current = controller.getCurrentMediaItem();
         if (current == null && id == PlaybackPreferences.NO_MEDIA_PLAYING) {
             Toast.makeText(this, R.string.no_media_playing_label, Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
-        if (current == null || (autoplay && !Long.toString(id).equals(current.mediaId))) {
-            controller.setMediaItem(MediaItemAdapter.fromMediaIdStub(id));
+        if (current == null || (getIntent().hasExtra(MEDIA_ID) && !Long.toString(id).equals(current.mediaId))) {
+            previewId = id;
+        } else {
+            previewId = PlaybackPreferences.NO_MEDIA_PLAYING;
+            getIntent().removeExtra(MEDIA_ID);
+            updateMetadata();
         }
-        if (autoplay) {
-            startPlayback();
-        }
-        updateMetadata();
         loadEpisode();
         updateControls();
     }
 
     private boolean showsPause() {
-        return controller.getPlayWhenReady() && controller.getPlaybackState() != Player.STATE_ENDED
+        return !isPreview() && controller.getPlayWhenReady() && controller.getPlaybackState() != Player.STATE_ENDED
                 && controller.getPlaybackState() != Player.STATE_IDLE;
     }
 
     private void startPlayback() {
-        if (controller.getPlaybackState() == Player.STATE_ENDED) {
+        if (isPreview()) {
+            long id = previewId;
+            previewId = PlaybackPreferences.NO_MEDIA_PLAYING;
+            getIntent().removeExtra(MEDIA_ID);
+            controller.setMediaItem(MediaItemAdapter.fromMediaIdStub(id));
+        } else if (controller.getPlaybackState() == Player.STATE_ENDED) {
             controller.seekToDefaultPosition();
         }
         if (controller.getPlaybackState() == Player.STATE_IDLE) {
@@ -252,7 +297,7 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
 
     @Override
     public void onEvents(@NonNull Player player, @NonNull Player.Events events) {
-        if (controller == null) {
+        if (controller == null || isPreview()) {
             return;
         }
         if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
@@ -274,7 +319,7 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
     }
 
     private void updateControls() {
-        boolean video = controller.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO);
+        boolean video = !isPreview() && controller.getCurrentTracks().isTypeSelected(C.TRACK_TYPE_VIDEO);
         if (video != (binding.video.getVisibility() == View.VISIBLE)) {
             binding.videoActions.getRoot().setVisibility(View.GONE);
             binding.video.setControllerShowTimeoutMs(videoTimeout);
@@ -287,7 +332,11 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
         } else if (!video && binding.video.getPlayer() != null) {
             binding.video.setPlayer(null);
         }
-        String speed = getString(R.string.tv_speed, speedLabel(controller.getPlaybackParameters().speed));
+        binding.rewind.setEnabled(!isPreview());
+        binding.forward.setEnabled(!isPreview());
+        binding.rewind.setAlpha(isPreview() ? 0.45f : 1f);
+        binding.forward.setAlpha(isPreview() ? 0.45f : 1f);
+        String speed = getString(R.string.tv_speed, speedLabel(getSpeed()));
         binding.audioActions.speed.setText(speed);
         binding.videoActions.speed.setText(speed);
         boolean canChangeSpeed = controller.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH);
@@ -300,27 +349,32 @@ public class TvPlayerActivity extends AppCompatActivity implements Player.Listen
 
     private void updateProgress() {
         binding.progress.removeCallbacks(tick);
-        if (controller == null || binding.video.getVisibility() == View.VISIBLE) {
+        if (controller == null || binding.video.getVisibility() == View.VISIBLE || (isPreview() && episode == null)) {
             return;
         }
-        long position = Math.max(0, controller.getCurrentPosition());
-        long duration = controller.getDuration();
+        long position = Math.max(0, isPreview() ? episode.getMedia().getPosition() : controller.getCurrentPosition());
+        long duration = isPreview() ? episode.getMedia().getDuration() : controller.getDuration();
         binding.elapsed.setText(Converter.getDurationStringLong((int) position));
         binding.duration.setText(duration > 0 ? Converter.getDurationStringLong((int) duration) : "");
-        binding.progress.setIndeterminate(controller.getPlaybackState() == Player.STATE_BUFFERING);
+        binding.progress.setIndeterminate(!isPreview() && controller.getPlaybackState() == Player.STATE_BUFFERING);
         binding.progress.setProgress(duration > 0 ? (int) (position * 1000 / duration) : 0);
-        if (controller.isPlaying()) {
+        if (!isPreview() && controller.isPlaying()) {
             binding.progress.postDelayed(tick, 500);
         }
     }
 
     @Override
     public void onPlayerError(@NonNull PlaybackException error) {
-        Toast.makeText(this, R.string.tv_play_error, Toast.LENGTH_LONG).show();
+        if (!isPreview()) {
+            Toast.makeText(this, R.string.tv_play_error, Toast.LENGTH_LONG).show();
+        }
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onStreamingConfirmation(StreamingConfirmationEvent event) {
+        if (isPreview()) {
+            return;
+        }
         new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.stream_label)
                 .setMessage(R.string.confirm_mobile_streaming_notification_message)
