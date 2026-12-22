@@ -4,16 +4,29 @@ This unofficial fork adds a TV interface to [AntennaPod 3.13.0](https://github.c
 
 ## Try it on a TV
 
-The TV 3 debug APK uses the free flavour and the application ID `de.danoeh.antennapod.tv.debug`. The supplied APK updates TV 2 in place. Keep TV 2 installed and use the update command below to retain its library. The first TV build and the official release have separate application IDs.
+AntennaPod TV requires Android 6 or later. On most Android TV and Google TV devices, you can install the APK directly without ADB.
 
-To bring over an existing library, open **Settings → Backup & restore → Database export** in your old installation. In the new installation, use **Database import** in the same menu and select the exported file. Import replaces the destination database, so do this before adding new subscriptions or saving episodes. Keep the original app until you have verified the transfer. Downloaded media files are separate from the database. Debug APKs need the same signing key to update in place.
+1. Transfer the AntennaPod TV APK to your TV using a USB drive or a file transfer app. If you need an APK, [build one from source](#build-from-source).
+2. Open the APK with a file manager on the TV. If prompted, enable **Install unknown apps** for that file manager. Select **Install**.
+3. Open **AntennaPod TV** from **Apps**. You can start with an empty library or [copy your library from your phone](#copy-your-phone-library-optional) before adding podcasts.
 
-1. Sideload the APK on an Android TV or Google TV device running Android 6 or later. With an authorised ADB connection, run `adb install -r AntennaPod-TV-3.13.0-tv3-debug.apk`.
-2. Open the AntennaPod TV tile in Apps. Select **Add podcast** and type a show name or a full RSS address. Submit with the keyboard search action or move down to **Search** and press OK.
-3. Open a result and press OK on **Subscribe**. Move right to browse episodes or left to return to **Subscribe** while previewing a show.
-4. Press OK on an episode to open it. You can read the notes or save it before pressing **Play**. Browsing other episodes leaves the current stream alone. During playback use Left and Right to choose rewind, play/pause or fast-forward, then press OK.
-5. Press Back to browse while listening. **Now playing** reopens the player. Back from a search result returns to search, then Back returns to subscriptions.
-6. To unsubscribe, open a show, press Left from its episode list and select **Unsubscribe**. Select **Unsubscribe** again to confirm. Saved episodes stay in Favorites.
+### Listen to a podcast
+
+1. Select **Add podcast** and type a show name or a full RSS address. Submit with the keyboard search action or move down to **Search** and press OK.
+2. Open a result and press OK on **Subscribe**. Move right to browse episodes or left to return to **Subscribe** while previewing a show.
+3. Press OK on an episode to open it. You can read the notes or save it before pressing **Play**. Browsing other episodes leaves the current stream alone. During playback use Left and Right to choose rewind, play/pause or fast-forward, then press OK.
+4. Press Back to browse while listening. **Now playing** reopens the player. Back from a search result returns to search, then Back returns to subscriptions.
+5. To unsubscribe, open a show, press Left from its episode list and select **Unsubscribe**. Select **Unsubscribe** again to confirm. Saved episodes stay in Favorites.
+
+### Copy your phone library (optional)
+
+**Importing replaces the library on your TV**, so do this before adding subscriptions or saving episodes there.
+
+1. In AntennaPod on your phone, go to **Settings → Backup & restore → Database export**.
+2. Transfer the exported database file to your TV.
+3. In AntennaPod TV, go to **Settings → Backup & restore → Database import** and select the file.
+
+This copies your library once. Downloaded audio and video stay on your phone. Later changes won’t sync automatically.
 
 ### Episode information, speed and favorites
 
@@ -28,14 +41,19 @@ From Play/Pause, press Down to reach **Speed**. During video playback press Up t
 
 Streaming uses an in-memory buffer. The app clears the old streaming cache on startup and disables automatic episode downloads on TV. Subscriptions, episode descriptions, favorites, playback progress and artwork can still take up local space. The update leaves existing downloaded episodes alone.
 
-Settings, including sync and import/export, still use the upstream interface. Some advanced screens may require a keyboard or pointer. A phone and TV do not share data automatically. The debug build is intended for testing.
+Settings, including sync and import/export, still use the upstream interface. Some advanced screens may require a keyboard or pointer. The debug build is intended for testing.
 
 ## Build from source
 
-Use JDK 21, Android SDK Platform 36 and Build Tools 36.0.0. From the repository root run the following commands.
+Use JDK 21, Android SDK Platform 36 and Build Tools 36.0.0. From the repository root, run the following command.
 
 ```sh
 ./gradlew :app:assembleDebug
+```
+
+The APK is at `app/build/outputs/apk/free/debug/app-free-debug.apk`. [Transfer it to your TV](#try-it-on-a-tv) or, if you use ADB, install and launch it with these commands.
+
+```sh
 adb install -r app/build/outputs/apk/free/debug/app-free-debug.apk
 adb shell am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -p de.danoeh.antennapod.tv.debug
 ```
